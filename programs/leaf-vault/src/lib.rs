@@ -6,6 +6,7 @@ pub mod hash;
 pub mod params;
 #[cfg(not(target_os = "solana"))]
 pub mod signer;
+pub mod state;
 pub mod wots;
 
 #[cfg(not(feature = "no-entrypoint"))]
