@@ -145,3 +145,37 @@ fn reserved_leaves_cannot_move_tokens() {
     let ix = transfer(&s, 4085, 1_000, 1_000);
     assert_eq!(custom(&s.env.send(&[ix])), Some(VaultError::ReservedLeafAction as u32));
 }
+
+#[test]
+fn transfer_token_works_from_a_staged_proof() {
+    let mut s = setup(36, token_program(&TOKEN_PROGRAM));
+    let signed = Signed { leaf: 0, expires_at: LATER, relay_fee: 0 };
+    let action = Action::TransferToken {
+        token_program: s.program.to_bytes(),
+        mint: s.mint.to_bytes(),
+        destination: s.dest.to_bytes(),
+        amount: 42,
+        decimals: DECIMALS,
+    };
+    let proof = s.owner.main(0).prove(0, &s.env.digest_for(&s.vault, &signed, &action));
+    let payer = s.env.payer.pubkey();
+    for ix in s.env.stage_ixs(&s.vault, &payer, &proof, 900) {
+        s.env.send(&[ix]).unwrap();
+    }
+    let ix = s.env.signed_ix(
+        &s.vault,
+        &payer,
+        &signed,
+        None,
+        &Args::TransferToken { amount: 42, decimals: DECIMALS },
+        vec![
+            AccountMeta::new_readonly(s.program, false),
+            AccountMeta::new(s.source, false),
+            AccountMeta::new_readonly(s.mint, false),
+            AccountMeta::new(s.dest, false),
+        ],
+    );
+    s.env.send(&[ix]).unwrap();
+    assert_eq!(token_amount(&s.env, &s.dest), 42);
+    assert_eq!(s.env.balance(&s.env.buffer_address(&s.vault, &payer)), 0);
+}
