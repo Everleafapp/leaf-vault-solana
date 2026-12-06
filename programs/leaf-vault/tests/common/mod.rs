@@ -78,8 +78,12 @@ pub fn so_path() -> String {
 
 impl Env {
     pub fn new() -> Self {
+        Self::with_program(Address::new_unique())
+    }
+
+    /// The program deployed at a given address (the client vectors fix it).
+    pub fn with_program(program: Address) -> Self {
         let mut svm = LiteSVM::new();
-        let program = Address::new_unique();
         svm.add_program_from_file(program, so_path())
             .unwrap_or_else(|e| panic!("load {}: {e:?} (run `cargo build-sbf` first)", so_path()));
         let payer = Keypair::new();

@@ -19,7 +19,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.test.json && node --test build/test/*.test.js",
-    "clean": "rm -rf dist build"
+    "clean": "rm -rf dist build",
+    "vectors": "tsc -p tsconfig.test.json && node build/scripts/gen-vectors.js ../tests/vectors/client-actions.json"
   },
   "dependencies": {
     "@everleaf/quantum-kit": "git+https://github.com/Everleafapp/quantum-kit.git#7243f45a392c6a353991467bd3676d13d421363d",
