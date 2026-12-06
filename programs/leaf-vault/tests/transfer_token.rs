@@ -95,7 +95,8 @@ fn transfer_token_moves_exactly_the_signed_amount() {
     for (tag, p) in [(30u8, TOKEN_PROGRAM), (31, TOKEN_2022_PROGRAM)] {
         let mut s = setup(tag, token_program(&p));
         let ix = transfer(&s, 0, 123_456, 123_456);
-        s.env.send(&[ix]).unwrap();
+        let meta = s.env.send(&[ix]).unwrap();
+        println!("TransferToken via {p}: {} CU", meta.compute_units_consumed);
         assert_eq!(token_amount(&s.env, &s.source), 500_000 - 123_456);
         assert_eq!(token_amount(&s.env, &s.dest), 123_456);
         assert_eq!(s.env.state(&s.vault).next_leaf, 1);
