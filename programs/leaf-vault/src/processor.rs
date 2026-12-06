@@ -144,7 +144,7 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
         Args::Regrow { new_root } => Action::Regrow { new_root },
         Args::SetGuardian { guardian_root } => Action::SetGuardian { guardian_root },
         Args::ProposeRecovery { new_root } => Action::ProposeRecovery { new_root },
-        _ => return Err(ProgramError::InvalidInstructionData),
+        Args::CancelRecovery => Action::CancelRecovery,
     };
 
     // Which tree, and is this leaf still unused?
@@ -223,7 +223,11 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             state.pending_root = new_root;
             state.recovery_ready_at = now.saturating_add(RECOVERY_DELAY_SECONDS);
         }
-        _ => unreachable!(),
+        Action::CancelRecovery => {
+            if !state.clear_pending() {
+                return Err(VaultError::NoPendingRecovery.into());
+            }
+        }
     }
     if signed.relay_fee > 0 {
         move_lamports(vault, relayer, signed.relay_fee, floor)?;

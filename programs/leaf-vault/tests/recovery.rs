@@ -82,3 +82,29 @@ fn regrow_and_set_guardian_cancel_a_pending_recovery() {
     env.send(&[env.set_guardian_ix(&owner, &v, 1, owner.guardian(2).root())]).unwrap();
     assert_eq!(env.state(&v).pending_root, [0; 32]);
 }
+
+#[test]
+fn the_main_tree_cancels_a_recovery_even_with_a_reserved_leaf() {
+    let (mut env, owner, v) = proposed(67);
+    env.send(&[env.cancel_ix(&owner, &v, 4080)]).unwrap();
+    let s = env.state(&v);
+    assert_eq!((s.pending_root, s.recovery_ready_at, s.next_reserved, s.root), ([0; 32], 0, 4081, owner.main(0).root()));
+    env.set_time(NOW + DELAY);
+    assert_eq!(custom(&env.send(&[env.execute_recovery_ix(&v)])), Some(VaultError::NoPendingRecovery as u32));
+    // Nothing left to cancel.
+    env.set_time(NOW);
+    assert_eq!(custom(&env.send(&[env.cancel_ix(&owner, &v, 1)])), Some(VaultError::NoPendingRecovery as u32));
+}
+
+#[test]
+fn a_guardian_signature_cannot_cancel() {
+    let (mut env, owner, v) = proposed(68);
+    let ix = env.guardian_ix(
+        &owner,
+        &v,
+        1,
+        leaf_vault::digest::Action::CancelRecovery,
+        leaf_vault::instruction::Args::CancelRecovery,
+    );
+    assert_eq!(custom(&env.send(&[ix])), Some(VaultError::BadSignature as u32));
+}

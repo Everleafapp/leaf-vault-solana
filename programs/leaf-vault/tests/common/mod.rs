@@ -226,6 +226,10 @@ impl Env {
         Instruction { program_id: self.program, accounts: vec![AccountMeta::new(*vault, false)], data: encode::execute_recovery() }
     }
 
+    pub fn cancel_ix(&self, owner: &Owner, vault: &Address, leaf: u32) -> Instruction {
+        self.main_ix(owner, vault, leaf, Action::CancelRecovery, Args::CancelRecovery, vec![])
+    }
+
     pub fn withdraw_ix(&self, owner: &Owner, vault: &Address, leaf: u32, to: &Address, lamports: u64) -> Instruction {
         self.main_ix(
             owner,
