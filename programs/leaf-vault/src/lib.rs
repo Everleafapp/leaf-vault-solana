@@ -3,6 +3,7 @@
 
 pub mod hash;
 pub mod params;
+pub mod wots;
 
 #[cfg(not(feature = "no-entrypoint"))]
 mod entrypoint {
