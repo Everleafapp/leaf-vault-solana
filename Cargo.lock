@@ -1445,6 +1445,7 @@ dependencies = [
  "solana-instruction",
  "solana-keccak-hasher",
  "solana-keypair",
+ "solana-message",
  "solana-program",
  "solana-signer",
  "solana-system-interface 3.1.0",

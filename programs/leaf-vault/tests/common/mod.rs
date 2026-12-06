@@ -242,6 +242,36 @@ impl Env {
     }
 }
 
+/// Wire size of a transaction with these instructions and one signer per required signature.
+pub fn tx_size(ixs: &[Instruction], payer: &Address) -> usize {
+    let msg = solana_message::Message::new(ixs, Some(payer));
+    let sigs = msg.header.num_required_signatures as usize;
+    1 + 64 * sigs + msg.serialize().len()
+}
+
+/// The classic packet limit, which staged mode must respect.
+pub const CLASSIC_TX_LIMIT: usize = 1_232;
+
+impl Env {
+    /// StageSig instructions writing `proof` in chunks of `chunk` bytes.
+    pub fn stage_ixs(&self, vault: &Address, relayer: &Address, proof: &[u8], chunk: usize) -> Vec<Instruction> {
+        proof
+            .chunks(chunk)
+            .enumerate()
+            .map(|(i, c)| Instruction {
+                program_id: self.program,
+                accounts: vec![
+                    AccountMeta::new(self.buffer_address(vault, relayer), false),
+                    AccountMeta::new(*relayer, true),
+                    AccountMeta::new_readonly(*vault, false),
+                    AccountMeta::new_readonly(SYSTEM_PROGRAM, false),
+                ],
+                data: encode::stage_sig((i * chunk) as u16, c),
+            })
+            .collect()
+    }
+}
+
 /// The custom error code of a failed transaction, if it failed with one.
 pub fn custom(r: &Result<TransactionMetadata, FailedTransactionMetadata>) -> Option<u32> {
     match r {

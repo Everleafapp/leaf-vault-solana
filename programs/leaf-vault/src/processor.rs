@@ -3,8 +3,10 @@
 use crate::digest::{digest, Action, Signed};
 use crate::error::VaultError;
 use crate::instruction::{Args, Proof, VaultInstruction};
-use crate::params::{KIND_MAIN, LEAVES, RECOVERY_DELAY_SECONDS, RESERVED_START};
-use crate::state::{vault_id, VaultState, VAULT_SEED, VAULT_SIZE};
+use crate::params::{KIND_MAIN, LEAVES, PROOF_BYTES, RECOVERY_DELAY_SECONDS, RESERVED_START};
+use crate::state::{
+    vault_id, VaultState, BUFFER_DISCRIMINATOR, BUFFER_HEADER, BUFFER_SEED, BUFFER_SIZE, VAULT_SEED, VAULT_SIZE,
+};
 use crate::wots::verify;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
@@ -29,6 +31,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         }
         VaultInstruction::Signed { signed, proof, args } => signed_action(program_id, accounts, signed, proof, args),
         VaultInstruction::ExecuteRecovery => execute_recovery(program_id, accounts),
+        VaultInstruction::StageSig { offset, bytes } => stage_sig(program_id, accounts, offset, bytes),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -174,7 +177,11 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
     let d = digest(&state.cluster, &program_id.to_bytes(), &vault.key.to_bytes(), epoch, &signed, &action);
     let ok = match proof {
         Proof::Inline(p) => verify(p, &d, &root, &state.pub_seed, action.tree_kind(), epoch, leaf),
-        Proof::Buffer => return Err(ProgramError::InvalidInstructionData),
+        Proof::Buffer => {
+            check_buffer(program_id, buffer, vault, relayer)?;
+            let data = buffer.try_borrow_data()?;
+            verify(&data[BUFFER_HEADER..], &d, &root, &state.pub_seed, action.tree_kind(), epoch, leaf)
+        }
     };
     if !ok {
         return Err(VaultError::BadSignature.into());
@@ -234,11 +241,14 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
     }
     // State is written before any cross-program call: the leaf is spent whatever the callee does.
     state.pack(&mut vault.try_borrow_mut_data()?)?;
+    // A consumed signature buffer is closed and its rent returned to the relayer.
+    if proof == Proof::Buffer {
+        close(buffer, relayer)?;
+    }
     if let Action::TransferToken { amount, decimals, .. } = action {
         let (token_program, source, mint, destination) = (&accounts[3], &accounts[4], &accounts[5], &accounts[6]);
         transfer_checked(token_program, source, mint, destination, vault, &state, amount, decimals)?;
     }
-    let _ = buffer;
     Ok(())
 }
 
@@ -275,9 +285,72 @@ fn transfer_checked<'a>(
     )
 }
 
+/// Write a chunk of a signature and path into the relayer's buffer for this vault, creating it (the relayer pays
+/// rent) on first use. Chunks of up to about 900 bytes fit a classic 1,232-byte transaction.
+fn stage_sig(program_id: &Pubkey, accounts: &[AccountInfo], offset: u16, bytes: &[u8]) -> ProgramResult {
+    let it = &mut accounts.iter();
+    let buffer = next_account_info(it)?;
+    let relayer = next_account_info(it)?;
+    let vault = next_account_info(it)?;
+    let system = next_account_info(it)?;
+    if !relayer.is_signer || !relayer.is_writable {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    load_vault(program_id, vault)?;
+    let start = offset as usize;
+    if start + bytes.len() > PROOF_BYTES {
+        return Err(VaultError::BufferOverflow.into());
+    }
+    if buffer.owner != program_id {
+        let (pda, bump) = Pubkey::find_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref()], program_id);
+        if pda != *buffer.key {
+            return Err(VaultError::InvalidBuffer.into());
+        }
+        if *system.key != system_program::ID {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+        create_pda(program_id, relayer, buffer, system, BUFFER_SIZE, &[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[bump]])?;
+        let mut d = buffer.try_borrow_mut_data()?;
+        d[..8].copy_from_slice(&BUFFER_DISCRIMINATOR);
+        d[8] = bump;
+    } else {
+        check_buffer(program_id, buffer, vault, relayer)?;
+    }
+    buffer.try_borrow_mut_data()?[BUFFER_HEADER + start..BUFFER_HEADER + start + bytes.len()].copy_from_slice(bytes);
+    Ok(())
+}
+
+/// The buffer must be this program's signature buffer at PDA ["sig", vault, relayer].
+fn check_buffer(program_id: &Pubkey, buffer: &AccountInfo, vault: &AccountInfo, relayer: &AccountInfo) -> ProgramResult {
+    if buffer.owner != program_id || buffer.data_len() != BUFFER_SIZE {
+        return Err(VaultError::InvalidBuffer.into());
+    }
+    let d = buffer.try_borrow_data()?;
+    if d[..8] != BUFFER_DISCRIMINATOR {
+        return Err(VaultError::InvalidBuffer.into());
+    }
+    let pda = Pubkey::create_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[d[8]]], program_id)
+        .map_err(|_| VaultError::InvalidBuffer)?;
+    if pda != *buffer.key {
+        return Err(VaultError::InvalidBuffer.into());
+    }
+    Ok(())
+}
+
+/// Close a program-owned account: all its lamports to `to`, no data, back to the system program.
+fn close(account: &AccountInfo, to: &AccountInfo) -> ProgramResult {
+    let l = account.lamports();
+    **account.try_borrow_mut_lamports()? = 0;
+    let to_have = to.lamports();
+    **to.try_borrow_mut_lamports()? = to_have.checked_add(l).ok_or(ProgramError::ArithmeticOverflow)?;
+    account.resize(0)?;
+    account.assign(&system_program::ID);
+    Ok(())
+}
+
 /// The vault account, checked: owned by this program, a vault, at its own PDA.
 fn load_vault(program_id: &Pubkey, vault: &AccountInfo) -> Result<VaultState, ProgramError> {
-    if vault.owner != program_id || !vault.is_writable {
+    if vault.owner != program_id {
         return Err(VaultError::InvalidVault.into());
     }
     let state = VaultState::unpack(&vault.try_borrow_data()?).map_err(|_| VaultError::InvalidVault)?;

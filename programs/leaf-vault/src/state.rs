@@ -8,7 +8,9 @@ pub const VAULT_DISCRIMINATOR: [u8; 8] = *b"LEAFVLT1";
 pub const BUFFER_DISCRIMINATOR: [u8; 8] = *b"LEAFSIG1";
 pub const VAULT_VERSION: u8 = 1;
 pub const VAULT_SIZE: usize = 240;
-pub const BUFFER_SIZE: usize = 8 + PROOF_BYTES;
+/// Signature buffer: discriminator (8) | bump (1) | zero (7) | signature and path (2,528).
+pub const BUFFER_HEADER: usize = 16;
+pub const BUFFER_SIZE: usize = BUFFER_HEADER + PROOF_BYTES;
 
 pub const VAULT_SEED: &[u8] = b"vault";
 pub const BUFFER_SEED: &[u8] = b"sig";
