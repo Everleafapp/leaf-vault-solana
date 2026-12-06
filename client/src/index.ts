@@ -7,3 +7,4 @@ export * from "./instructions.js";
 export * from "./state.js";
 export * from "./seed.js";
 export * from "./signer.js";
+export * from "./wire.js";
