@@ -6,6 +6,7 @@ pub mod error;
 pub mod hash;
 pub mod instruction;
 pub mod params;
+pub mod processor;
 #[cfg(not(target_os = "solana"))]
 pub mod signer;
 pub mod state;
@@ -14,12 +15,12 @@ pub mod wots;
 #[cfg(not(feature = "no-entrypoint"))]
 mod entrypoint {
     use solana_program::{
-        account_info::AccountInfo, entrypoint, entrypoint::ProgramResult, program_error::ProgramError, pubkey::Pubkey,
+        account_info::AccountInfo, entrypoint, entrypoint::ProgramResult, pubkey::Pubkey,
     };
 
     entrypoint!(process_instruction);
 
-    fn process_instruction(_program_id: &Pubkey, _accounts: &[AccountInfo], _data: &[u8]) -> ProgramResult {
-        Err(ProgramError::InvalidInstructionData)
+    fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+        crate::processor::process(program_id, accounts, data)
     }
 }
