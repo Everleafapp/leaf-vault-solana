@@ -124,6 +124,7 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
                 decimals,
             }
         }
+        Args::Regrow { new_root } => Action::Regrow { new_root },
         _ => return Err(ProgramError::InvalidInstructionData),
     };
 
@@ -181,6 +182,13 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             move_lamports(vault, recipient, lamports, floor)?;
         }
         Action::TransferToken { .. } => {}
+        Action::Regrow { new_root } => {
+            if new_root == [0u8; 32] {
+                return Err(VaultError::ZeroRoot.into());
+            }
+            state.clear_pending();
+            state.rotate(new_root);
+        }
         _ => unreachable!(),
     }
     if signed.relay_fee > 0 {

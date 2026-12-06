@@ -195,6 +195,37 @@ impl PubkeyAddr for Keypair {
     }
 }
 
+impl Env {
+    /// An instruction signed by main leaf `leaf` of the vault's current main tree, relayed by the payer.
+    pub fn main_ix(&self, owner: &Owner, vault: &Address, leaf: u32, action: Action, args: Args, accounts: Vec<AccountMeta>) -> Instruction {
+        let signed = Signed { leaf, expires_at: LATER, relay_fee: 0 };
+        let proof = owner.main(self.state(vault).epoch).prove(leaf, &self.digest_for(vault, &signed, &action));
+        self.signed_ix(vault, &self.payer.pubkey(), &signed, Some(&proof), &args, accounts)
+    }
+
+    /// An instruction signed by guardian leaf `leaf` of the vault's current guardian tree.
+    pub fn guardian_ix(&self, owner: &Owner, vault: &Address, leaf: u32, action: Action, args: Args) -> Instruction {
+        let signed = Signed { leaf, expires_at: LATER, relay_fee: 0 };
+        let proof = owner.guardian(self.state(vault).guardian_epoch).prove(leaf, &self.digest_for(vault, &signed, &action));
+        self.signed_ix(vault, &self.payer.pubkey(), &signed, Some(&proof), &args, vec![])
+    }
+
+    pub fn regrow_ix(&self, owner: &Owner, vault: &Address, leaf: u32, new_root: [u8; 32]) -> Instruction {
+        self.main_ix(owner, vault, leaf, Action::Regrow { new_root }, Args::Regrow { new_root }, vec![])
+    }
+
+    pub fn withdraw_ix(&self, owner: &Owner, vault: &Address, leaf: u32, to: &Address, lamports: u64) -> Instruction {
+        self.main_ix(
+            owner,
+            vault,
+            leaf,
+            Action::WithdrawSol { recipient: to.to_bytes(), lamports },
+            Args::WithdrawSol { lamports },
+            vec![AccountMeta::new(*to, false)],
+        )
+    }
+}
+
 /// The custom error code of a failed transaction, if it failed with one.
 pub fn custom(r: &Result<TransactionMetadata, FailedTransactionMetadata>) -> Option<u32> {
     match r {
