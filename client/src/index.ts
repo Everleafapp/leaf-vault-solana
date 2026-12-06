@@ -8,3 +8,4 @@ export * from "./state.js";
 export * from "./seed.js";
 export * from "./signer.js";
 export * from "./wire.js";
+export * from "./send.js";
