@@ -1439,6 +1439,7 @@ dependencies = [
  "hex",
  "litesvm",
  "serde_json",
+ "solana-account",
  "solana-address 2.9.1",
  "solana-clock 3.2.1",
  "solana-instruction",

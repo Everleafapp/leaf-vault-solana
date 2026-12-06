@@ -9,12 +9,18 @@ use crate::wots::verify;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
     entrypoint::ProgramResult,
+    instruction::{AccountMeta, Instruction},
     program::invoke_signed,
     program_error::ProgramError,
+    pubkey,
     pubkey::Pubkey,
     sysvar::{clock::Clock, rent::Rent, Sysvar},
 };
 use solana_system_interface::{instruction as system_instruction, program as system_program};
+
+/// SPL Token and Token-2022: the only token programs the vault signs for.
+pub const TOKEN_PROGRAM: Pubkey = pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+pub const TOKEN_2022_PROGRAM: Pubkey = pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
 pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     match VaultInstruction::unpack(data)? {
@@ -102,6 +108,22 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             let recipient = next_account_info(it)?;
             Action::WithdrawSol { recipient: recipient.key.to_bytes(), lamports }
         }
+        Args::TransferToken { amount, decimals } => {
+            let token_program = next_account_info(it)?;
+            let _source = next_account_info(it)?;
+            let mint = next_account_info(it)?;
+            let destination = next_account_info(it)?;
+            if *token_program.key != TOKEN_PROGRAM && *token_program.key != TOKEN_2022_PROGRAM {
+                return Err(VaultError::InvalidTokenProgram.into());
+            }
+            Action::TransferToken {
+                token_program: token_program.key.to_bytes(),
+                mint: mint.key.to_bytes(),
+                destination: destination.key.to_bytes(),
+                amount,
+                decimals,
+            }
+        }
         _ => return Err(ProgramError::InvalidInstructionData),
     };
 
@@ -158,14 +180,53 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             }
             move_lamports(vault, recipient, lamports, floor)?;
         }
+        Action::TransferToken { .. } => {}
         _ => unreachable!(),
     }
     if signed.relay_fee > 0 {
         move_lamports(vault, relayer, signed.relay_fee, floor)?;
     }
+    // State is written before any cross-program call: the leaf is spent whatever the callee does.
     state.pack(&mut vault.try_borrow_mut_data()?)?;
+    if let Action::TransferToken { amount, decimals, .. } = action {
+        let (token_program, source, mint, destination) = (&accounts[3], &accounts[4], &accounts[5], &accounts[6]);
+        transfer_checked(token_program, source, mint, destination, vault, &state, amount, decimals)?;
+    }
     let _ = buffer;
     Ok(())
+}
+
+/// SPL Token TransferChecked out of a token account the vault owns, signed with the vault's seeds.
+#[allow(clippy::too_many_arguments)]
+fn transfer_checked<'a>(
+    token_program: &AccountInfo<'a>,
+    source: &AccountInfo<'a>,
+    mint: &AccountInfo<'a>,
+    destination: &AccountInfo<'a>,
+    vault: &AccountInfo<'a>,
+    state: &VaultState,
+    amount: u64,
+    decimals: u8,
+) -> ProgramResult {
+    let mut data = [0u8; 10];
+    data[0] = 12; // TransferChecked
+    data[1..9].copy_from_slice(&amount.to_le_bytes());
+    data[9] = decimals;
+    let ix = Instruction {
+        program_id: *token_program.key,
+        accounts: vec![
+            AccountMeta::new(*source.key, false),
+            AccountMeta::new_readonly(*mint.key, false),
+            AccountMeta::new(*destination.key, false),
+            AccountMeta::new_readonly(*vault.key, true),
+        ],
+        data: data.to_vec(),
+    };
+    invoke_signed(
+        &ix,
+        &[source.clone(), mint.clone(), destination.clone(), vault.clone(), token_program.clone()],
+        &[&[VAULT_SEED, &state.vault_id, &[state.bump]]],
+    )
 }
 
 /// The vault account, checked: owned by this program, a vault, at its own PDA.
@@ -185,7 +246,7 @@ fn load_vault(program_id: &Pubkey, vault: &AccountInfo) -> Result<VaultState, Pr
 /// Move lamports out of the vault, never below its rent-exempt floor.
 fn move_lamports(vault: &AccountInfo, to: &AccountInfo, amount: u64, floor: u64) -> ProgramResult {
     let have = vault.lamports();
-    if have.checked_sub(amount).map_or(true, |left| left < floor) {
+    if have.checked_sub(amount).is_none_or(|left| left < floor) {
         return Err(VaultError::InsufficientFunds.into());
     }
     **vault.try_borrow_mut_lamports()? = have - amount;
