@@ -116,3 +116,28 @@ fn inline_mode_needs_a_large_transaction() {
     assert!(size > CLASSIC_TX_LIMIT && size <= 4_096, "inline tx is {size} bytes");
     println!("inline WithdrawSol transaction: {size} bytes");
 }
+
+#[test]
+fn close_buffer_returns_the_rent_to_its_relayer_only() {
+    let mut c = case(75);
+    let payer = c.env.payer.pubkey();
+    for ix in c.env.stage_ixs(&c.vault, &payer, &c.proof, CHUNK) {
+        c.env.send(&[ix]).unwrap();
+    }
+    let buffer = c.env.buffer_address(&c.vault, &payer);
+    let rent = c.env.balance(&buffer);
+    assert!(rent > 0);
+    // Someone else cannot close it (the PDA check fails for their key).
+    let other = Keypair::new();
+    c.env.svm.airdrop(&other.pubkey(), SOL).unwrap();
+    let mut ix = c.env.close_buffer_ix(&c.vault, &payer);
+    ix.accounts[1] = AccountMeta::new(other.pubkey(), true);
+    assert_eq!(custom(&c.env.send_with(&[ix], &other, &[])), Some(VaultError::InvalidBuffer as u32));
+
+    let before = c.env.balance(&payer);
+    c.env.send(&[c.env.close_buffer_ix(&c.vault, &payer)]).unwrap();
+    assert_eq!(c.env.balance(&payer), before + rent - 5_000);
+    assert_eq!(c.env.balance(&buffer), 0);
+    // The action now has no buffer to read.
+    assert_eq!(custom(&c.env.send(&[c.action_ix.clone()])), Some(VaultError::InvalidBuffer as u32));
+}

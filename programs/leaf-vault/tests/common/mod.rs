@@ -270,6 +270,18 @@ impl Env {
             })
             .collect()
     }
+
+    pub fn close_buffer_ix(&self, vault: &Address, relayer: &Address) -> Instruction {
+        Instruction {
+            program_id: self.program,
+            accounts: vec![
+                AccountMeta::new(self.buffer_address(vault, relayer), false),
+                AccountMeta::new(*relayer, true),
+                AccountMeta::new_readonly(*vault, false),
+            ],
+            data: encode::close_buffer(),
+        }
+    }
 }
 
 /// The custom error code of a failed transaction, if it failed with one.

@@ -32,7 +32,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         VaultInstruction::Signed { signed, proof, args } => signed_action(program_id, accounts, signed, proof, args),
         VaultInstruction::ExecuteRecovery => execute_recovery(program_id, accounts),
         VaultInstruction::StageSig { offset, bytes } => stage_sig(program_id, accounts, offset, bytes),
-        _ => Err(ProgramError::InvalidInstructionData),
+        VaultInstruction::CloseBuffer => close_buffer(program_id, accounts),
     }
 }
 
@@ -318,6 +318,19 @@ fn stage_sig(program_id: &Pubkey, accounts: &[AccountInfo], offset: u16, bytes: 
     }
     buffer.try_borrow_mut_data()?[BUFFER_HEADER + start..BUFFER_HEADER + start + bytes.len()].copy_from_slice(bytes);
     Ok(())
+}
+
+/// Return the rent of an abandoned buffer to its relayer.
+fn close_buffer(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
+    let it = &mut accounts.iter();
+    let buffer = next_account_info(it)?;
+    let relayer = next_account_info(it)?;
+    let vault = next_account_info(it)?;
+    if !relayer.is_signer || !relayer.is_writable {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    check_buffer(program_id, buffer, vault, relayer)?;
+    close(buffer, relayer)
 }
 
 /// The buffer must be this program's signature buffer at PDA ["sig", vault, relayer].
