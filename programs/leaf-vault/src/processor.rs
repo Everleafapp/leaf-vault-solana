@@ -3,7 +3,7 @@
 use crate::digest::{digest, Action, Signed};
 use crate::error::VaultError;
 use crate::instruction::{Args, Proof, VaultInstruction};
-use crate::params::{KIND_MAIN, LEAVES, RESERVED_START};
+use crate::params::{KIND_MAIN, LEAVES, RECOVERY_DELAY_SECONDS, RESERVED_START};
 use crate::state::{vault_id, VaultState, VAULT_SEED, VAULT_SIZE};
 use crate::wots::verify;
 use solana_program::{
@@ -126,6 +126,7 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
         }
         Args::Regrow { new_root } => Action::Regrow { new_root },
         Args::SetGuardian { guardian_root } => Action::SetGuardian { guardian_root },
+        Args::ProposeRecovery { new_root } => Action::ProposeRecovery { new_root },
         _ => return Err(ProgramError::InvalidInstructionData),
     };
 
@@ -196,6 +197,14 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             state.guardian_root = guardian_root;
             state.guardian_epoch += 1;
             state.next_guardian_leaf = 0;
+        }
+        Action::ProposeRecovery { new_root } => {
+            // A new proposal replaces any pending one and restarts the delay.
+            if new_root == [0u8; 32] {
+                return Err(VaultError::ZeroRoot.into());
+            }
+            state.pending_root = new_root;
+            state.recovery_ready_at = now.saturating_add(RECOVERY_DELAY_SECONDS);
         }
         _ => unreachable!(),
     }

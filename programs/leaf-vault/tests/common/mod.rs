@@ -218,6 +218,10 @@ impl Env {
         self.main_ix(owner, vault, leaf, Action::SetGuardian { guardian_root }, Args::SetGuardian { guardian_root }, vec![])
     }
 
+    pub fn propose_ix(&self, owner: &Owner, vault: &Address, leaf: u32, new_root: [u8; 32]) -> Instruction {
+        self.guardian_ix(owner, vault, leaf, Action::ProposeRecovery { new_root }, Args::ProposeRecovery { new_root })
+    }
+
     pub fn withdraw_ix(&self, owner: &Owner, vault: &Address, leaf: u32, to: &Address, lamports: u64) -> Instruction {
         self.main_ix(
             owner,
