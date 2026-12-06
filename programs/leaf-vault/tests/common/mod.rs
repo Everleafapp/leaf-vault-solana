@@ -214,6 +214,10 @@ impl Env {
         self.main_ix(owner, vault, leaf, Action::Regrow { new_root }, Args::Regrow { new_root }, vec![])
     }
 
+    pub fn set_guardian_ix(&self, owner: &Owner, vault: &Address, leaf: u32, guardian_root: [u8; 32]) -> Instruction {
+        self.main_ix(owner, vault, leaf, Action::SetGuardian { guardian_root }, Args::SetGuardian { guardian_root }, vec![])
+    }
+
     pub fn withdraw_ix(&self, owner: &Owner, vault: &Address, leaf: u32, to: &Address, lamports: u64) -> Instruction {
         self.main_ix(
             owner,

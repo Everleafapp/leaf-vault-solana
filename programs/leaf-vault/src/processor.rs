@@ -125,6 +125,7 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             }
         }
         Args::Regrow { new_root } => Action::Regrow { new_root },
+        Args::SetGuardian { guardian_root } => Action::SetGuardian { guardian_root },
         _ => return Err(ProgramError::InvalidInstructionData),
     };
 
@@ -188,6 +189,13 @@ fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, 
             }
             state.clear_pending();
             state.rotate(new_root);
+        }
+        Action::SetGuardian { guardian_root } => {
+            // Set, replace or remove (zero) the guardian tree. Its trees are built for the new guardian epoch.
+            state.clear_pending();
+            state.guardian_root = guardian_root;
+            state.guardian_epoch += 1;
+            state.next_guardian_leaf = 0;
         }
         _ => unreachable!(),
     }
