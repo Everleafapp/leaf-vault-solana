@@ -50,6 +50,12 @@ not available on a cluster, a relayer uploads the 2,528 bytes first, in three `S
 account only it can write, and the action then reads the signature from the buffer (section 6). So the program supports
 both: **inline** (one transaction) and **staged** (three or four small transactions plus the action).
 
+**Where the 4,096-byte size is not live yet.** The Agave 4.0.3 test validator and RPC used to test this repo still
+reject transactions above 1,232 bytes (`VersionedTransaction too large: 3784 bytes (max: encoded/raw 1644/1232)`), so
+today the staged path is the one that runs. The client's `auto` mode tries inline and falls back to staged when the
+cluster refuses the size; once SIMD-0296 is active the same code sends one transaction instead of four. Measured on the
+local validator: a staged WithdrawSol action costs 103,649 CU including the compute-budget instruction.
+
 **Alternatives considered.**
 
 - *w = 256* (Solana Winternitz vault, see section 12): 34 chains, signature 1,088 bytes, but up to 255 steps per chain:
