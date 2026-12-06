@@ -33,16 +33,19 @@ The question was whether verifying a w = 16 signature fits Solana's compute and 
 compression and 12 node hashes. The `sol_keccak256` syscall costs 85 CU plus 1 CU per 2 bytes, so a 96-byte chain step
 costs 133 CU in the syscall and about 160 CU with the loop around it (spike measurement). The checksum bounds the work:
 
-| digest | chain steps | verify cost |
+| digest | chain steps | WithdrawSol cost (measured) |
 |---|---|---|
-| average | about 502 | about 82,000 CU *measured, see section 9* |
-| worst case (all message digits 0) | 990 | about 160,000 CU |
+| average of 24 random digests | 525 | 94,751 CU |
+| best of 200,000 searched digests | 690 | 120,492 CU |
+| worst case (all message digits 0) | 990 | 167,294 CU (fit: 12,847 + 156 per step, within 13 CU on every sample) |
 
-The worst case is under 12% of the 1,400,000 CU transaction maximum, so one instruction verifies a whole signature. No
-split verification across transactions is needed for compute.
+The worst case is under 12% of the 1,400,000 CU transaction maximum and under the 200,000 CU default instruction
+budget, so one instruction verifies a whole signature. No split verification across transactions is needed for
+compute. Clients still request 250,000 CU to leave room for the token CPI.
 
 **Transaction size.** A signature plus its path is 2,528 bytes. That does not fit the classic 1,232-byte packet, but
-fits the 4,096-byte transaction size (SIMD-0296) with room for the accounts and the action. Where large transactions are
+fits the 4,096-byte transaction size (SIMD-0296) with room for the accounts and the action: an inline WithdrawSol
+transaction is 2,796 bytes (measured in `tests/staged.rs`). Where large transactions are
 not available on a cluster, a relayer uploads the 2,528 bytes first, in three `StageSig` transactions, into a buffer
 account only it can write, and the action then reads the signature from the buffer (section 6). So the program supports
 both: **inline** (one transaction) and **staged** (three or four small transactions plus the action).
@@ -70,7 +73,8 @@ vault    = PDA(program_id, ["vault", vault_id])
 
 - `first_root` is in the address, as on the EVM factory (CREATE2 over firstRoot and salt), so nobody can front-run the
   creation of an address with a different root: the address can only ever be created with the owner's tree.
-- `pub_seed` is the Quantum Kit's public seed of the vault's secret.
+- `pub_seed` is the Quantum Kit's public seed of the vault's secret. Every tree of the vault hashes under it, the
+  guardian tree included (a guardian has its own secret but the vault's public seed, as on EVM).
 - `cluster` is a 32-byte cluster tag, by convention the cluster's genesis hash. The program cannot read the genesis hash
   (there is no sysvar for it), so the tag is *declared* by the creator. It still separates clusters: a vault created for
   devnet has a different address, and so different digests, from a vault with the same tree for mainnet.
@@ -222,13 +226,16 @@ Accounts are checked by hand: owner, PDA derivation, signer, writable and the to
 
 ## 9. Measured compute
 
-Filled in from `programs/leaf-vault/tests/compute.rs` (release SBF build, litesvm):
+From `programs/leaf-vault/tests/compute.rs` and `tests/transfer_token.rs` (release SBF build, litesvm; run with
+`--nocapture`):
 
 | case | CU |
 |---|---|
-| WithdrawSol, average digest | *to measure* |
-| WithdrawSol, worst-case digest | *to measure* |
-| TransferToken (incl. CPI) | *to measure* |
+| verification, per chain step | 156 |
+| fixed cost of a WithdrawSol (parsing, leaf compression, 12 nodes, PDA check, state) | about 12,850 |
+| WithdrawSol, average digest (525 steps) | about 94,750 |
+| WithdrawSol, worst-case digest (990 steps) | about 167,300 (extrapolated from the exact linear fit) |
+| TransferToken, one sample each for Token and Token-2022 | 95,351 and 94,695 |
 
 ## 10. Trust and limits
 
