@@ -1,6 +1,7 @@
 //! Leaf Vault for Solana: a program that holds SOL and SPL tokens and moves them only with a WOTS+ one-time
 //! signature (keccak256, w = 16) under a Merkle tree of 4,096 keys. See docs/DESIGN.md.
 
+pub mod error;
 pub mod hash;
 pub mod params;
 #[cfg(not(target_os = "solana"))]
