@@ -1,0 +1,21 @@
+# Build output
+/target/
+**/node_modules/
+client/dist/
+client/build/
+*.log
+.DS_Store
+
+# Keys and secrets: never commit any of these.
+# Solana keypairs are JSON arrays of 64 bytes; no JSON file is committed unless whitelisted below.
+*.json
+!client/package.json
+!client/package-lock.json
+!client/tsconfig*.json
+!tests/vectors/*.json
+target/deploy/*-keypair.json
+.keys/
+*.phrase
+*.seed
+.env
+.env.*
