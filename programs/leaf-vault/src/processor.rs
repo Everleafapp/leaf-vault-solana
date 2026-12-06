@@ -28,6 +28,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
             create(program_id, accounts, cluster, first_root, pub_seed)
         }
         VaultInstruction::Signed { signed, proof, args } => signed_action(program_id, accounts, signed, proof, args),
+        VaultInstruction::ExecuteRecovery => execute_recovery(program_id, accounts),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -85,6 +86,22 @@ pub(crate) fn create_pda<'a>(
     }
     invoke_signed(&system_instruction::allocate(target.key, size as u64), &[target.clone(), system.clone()], &[seeds])?;
     invoke_signed(&system_instruction::assign(target.key, program_id), &[target.clone(), system.clone()], &[seeds])
+}
+
+/// Install the guardian's proposed root once the delay has passed. Anyone may call: the root was signed.
+fn execute_recovery(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
+    let vault = next_account_info(&mut accounts.iter())?;
+    let mut state = load_vault(program_id, vault)?;
+    if state.pending_root == [0u8; 32] {
+        return Err(VaultError::NoPendingRecovery.into());
+    }
+    if Clock::get()?.unix_timestamp < state.recovery_ready_at {
+        return Err(VaultError::RecoveryNotReady.into());
+    }
+    let new_root = state.pending_root;
+    state.clear_pending();
+    state.rotate(new_root);
+    state.pack(&mut vault.try_borrow_mut_data()?)
 }
 
 /// A signed action (instructions 1..6): check the leaf, verify the one-time signature over the action's digest,

@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const SYSTEM_PROGRAM: Address = Address::new_from_array([0u8; 32]);
 pub const CLUSTER: [u8; 32] = [0xc1; 32];
 pub const NOW: i64 = 1_800_000_000;
-pub const LATER: i64 = NOW + 3_600;
+pub const LATER: i64 = NOW + 60 * 86_400;
 
 pub fn addr(p: &Pubkey) -> Address {
     Address::new_from_array(p.to_bytes())
@@ -220,6 +220,10 @@ impl Env {
 
     pub fn propose_ix(&self, owner: &Owner, vault: &Address, leaf: u32, new_root: [u8; 32]) -> Instruction {
         self.guardian_ix(owner, vault, leaf, Action::ProposeRecovery { new_root }, Args::ProposeRecovery { new_root })
+    }
+
+    pub fn execute_recovery_ix(&self, vault: &Address) -> Instruction {
+        Instruction { program_id: self.program, accounts: vec![AccountMeta::new(*vault, false)], data: encode::execute_recovery() }
     }
 
     pub fn withdraw_ix(&self, owner: &Owner, vault: &Address, leaf: u32, to: &Address, lamports: u64) -> Instruction {
