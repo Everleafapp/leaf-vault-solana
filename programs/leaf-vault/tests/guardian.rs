@@ -86,3 +86,27 @@ fn a_replaced_guardian_cannot_propose() {
     env.send(&[env.set_guardian_ix(&owner, &v, 1, owner.guardian(2).root())]).unwrap();
     assert_eq!(custom(&env.send(&[stale])), Some(VaultError::BadSignature as u32));
 }
+
+#[test]
+fn the_vault_pays_the_relayer_of_a_guardian_proposal() {
+    use leaf_vault::digest::{Action, Signed};
+    use leaf_vault::instruction::Args;
+    use solana_keypair::Keypair;
+    use solana_signer::Signer;
+
+    let mut env = Env::new();
+    let owner = Owner::new(55);
+    let v = env.create_vault(&owner, SOL);
+    env.send(&[env.set_guardian_ix(&owner, &v, 0, owner.guardian(1).root())]).unwrap();
+    let relayer = Keypair::new();
+    env.svm.airdrop(&relayer.pubkey(), SOL).unwrap();
+    let new_root = owner.main(1).root();
+    let signed = Signed { leaf: 0, expires_at: LATER, relay_fee: 20_000 };
+    let action = Action::ProposeRecovery { new_root };
+    let proof = owner.guardian(1).prove(0, &env.digest_for(&v, &signed, &action));
+    let ix = env.signed_ix(&v, &relayer.pubkey(), &signed, Some(&proof), &Args::ProposeRecovery { new_root }, vec![]);
+    let (vault_before, relayer_before) = (env.balance(&v), env.balance(&relayer.pubkey()));
+    env.send_with(&[ix], &relayer, &[]).unwrap();
+    assert_eq!(env.balance(&v), vault_before - 20_000);
+    assert_eq!(env.balance(&relayer.pubkey()), relayer_before + 20_000 - 5_000);
+}
