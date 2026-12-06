@@ -3,3 +3,4 @@ export * from "./constants.js";
 export * from "./bytes.js";
 export * from "./pda.js";
 export * from "./digest.js";
+export * from "./instructions.js";
