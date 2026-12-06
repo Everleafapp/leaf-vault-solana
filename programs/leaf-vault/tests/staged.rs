@@ -31,7 +31,14 @@ fn case(tag: u8) -> Case {
     let signed = Signed { leaf: 0, expires_at: LATER, relay_fee: 0 };
     let action = Action::WithdrawSol { recipient: to.to_bytes(), lamports: SOL };
     let proof = owner.main(0).prove(0, &env.digest_for(&vault, &signed, &action));
-    let action_ix = env.signed_ix(&vault, &env.payer.pubkey(), &signed, None, &Args::WithdrawSol { lamports: SOL }, vec![AccountMeta::new(to, false)]);
+    let action_ix = env.signed_ix(
+        &vault,
+        &env.payer.pubkey(),
+        &signed,
+        None,
+        &Args::WithdrawSol { lamports: SOL },
+        vec![AccountMeta::new(to, false)],
+    );
     Case { env, vault, to, proof, action_ix }
 }
 
@@ -44,12 +51,12 @@ fn staged_withdraw_fits_classic_transactions_and_closes_the_buffer() {
     let start = c.env.balance(&payer);
     for ix in &stages {
         assert!(tx_size(std::slice::from_ref(ix), &payer) <= CLASSIC_TX_LIMIT);
-        c.env.send(&[ix.clone()]).unwrap();
+        c.env.send(std::slice::from_ref(ix)).unwrap();
     }
     let buffer = c.env.buffer_address(&c.vault, &payer);
     assert_eq!(c.env.svm.get_account(&buffer).unwrap().data.len(), BUFFER_SIZE);
     assert!(tx_size(std::slice::from_ref(&c.action_ix), &payer) <= CLASSIC_TX_LIMIT);
-    c.env.send(&[c.action_ix.clone()]).unwrap();
+    c.env.send(std::slice::from_ref(&c.action_ix)).unwrap();
     assert_eq!(c.env.balance(&c.to), SOL);
     // Buffer closed, rent back: the relayer spent only the four 5,000-lamport fees.
     assert_eq!(c.env.balance(&buffer), 0);
@@ -65,12 +72,12 @@ fn a_tampered_buffer_is_a_bad_signature_and_can_be_fixed() {
     for ix in c.env.stage_ixs(&c.vault, &payer, &bad, CHUNK) {
         c.env.send(&[ix]).unwrap();
     }
-    assert_eq!(custom(&c.env.send(&[c.action_ix.clone()])), Some(VaultError::BadSignature as u32));
+    assert_eq!(custom(&c.env.send(std::slice::from_ref(&c.action_ix))), Some(VaultError::BadSignature as u32));
     // Re-staging the right bytes over it works.
     for ix in c.env.stage_ixs(&c.vault, &payer, &c.proof, CHUNK) {
         c.env.send(&[ix]).unwrap();
     }
-    c.env.send(&[c.action_ix.clone()]).unwrap();
+    c.env.send(std::slice::from_ref(&c.action_ix)).unwrap();
 }
 
 #[test]
@@ -139,5 +146,5 @@ fn close_buffer_returns_the_rent_to_its_relayer_only() {
     assert_eq!(c.env.balance(&payer), before + rent - 5_000);
     assert_eq!(c.env.balance(&buffer), 0);
     // The action now has no buffer to read.
-    assert_eq!(custom(&c.env.send(&[c.action_ix.clone()])), Some(VaultError::InvalidBuffer as u32));
+    assert_eq!(custom(&c.env.send(std::slice::from_ref(&c.action_ix))), Some(VaultError::InvalidBuffer as u32));
 }

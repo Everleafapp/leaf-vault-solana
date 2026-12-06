@@ -107,7 +107,7 @@ fn transfer_token_moves_exactly_the_signed_amount() {
 fn transfer_token_replay_and_tampering_fail() {
     let mut s = setup(32, token_program(&TOKEN_PROGRAM));
     let ix = transfer(&s, 0, 1_000, 1_000);
-    s.env.send(&[ix.clone()]).unwrap();
+    s.env.send(std::slice::from_ref(&ix)).unwrap();
     assert_eq!(custom(&s.env.send(&[ix])), Some(VaultError::LeafUsed as u32));
     // Amount above the signed one.
     let ix = transfer(&s, 1, 2_000, 1_000);

@@ -1,6 +1,6 @@
 //! Shared harness for the program tests: litesvm with the built program (`cargo build-sbf` first), cached trees,
 //! and builders for every instruction.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::result_large_err)]
 
 use leaf_vault::digest::{digest, Action, Signed};
 use leaf_vault::instruction::{encode, Args};
@@ -33,7 +33,9 @@ pub fn bytes(a: &Address) -> [u8; 32] {
 
 /// Trees take a few seconds to build: build each (seed, pub_seed, kind, epoch) once per test binary.
 pub fn tree(seed: [u8; 32], pub_seed: [u8; 32], kind: u8, epoch: u32) -> Arc<Tree> {
-    static CACHE: OnceLock<Mutex<HashMap<([u8; 32], [u8; 32], u8, u32), Arc<OnceLock<Arc<Tree>>>>>> = OnceLock::new();
+    type Key = ([u8; 32], [u8; 32], u8, u32);
+    type Cache = Mutex<HashMap<Key, Arc<OnceLock<Arc<Tree>>>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     let cell = {
         let mut m = CACHE.get_or_init(Default::default).lock().unwrap();
         m.entry((seed, pub_seed, kind, epoch)).or_default().clone()
@@ -156,7 +158,8 @@ impl Env {
     ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
         let mut signers: Vec<&Keypair> = vec![fee_payer];
         signers.extend_from_slice(extra);
-        let tx = Transaction::new_signed_with_payer(ixs, Some(&fee_payer.pubkey()), &signers, self.svm.latest_blockhash());
+        let tx =
+            Transaction::new_signed_with_payer(ixs, Some(&fee_payer.pubkey()), &signers, self.svm.latest_blockhash());
         let r = self.svm.send_transaction(tx);
         self.svm.expire_blockhash();
         r
@@ -201,7 +204,15 @@ impl PubkeyAddr for Keypair {
 
 impl Env {
     /// An instruction signed by main leaf `leaf` of the vault's current main tree, relayed by the payer.
-    pub fn main_ix(&self, owner: &Owner, vault: &Address, leaf: u32, action: Action, args: Args, accounts: Vec<AccountMeta>) -> Instruction {
+    pub fn main_ix(
+        &self,
+        owner: &Owner,
+        vault: &Address,
+        leaf: u32,
+        action: Action,
+        args: Args,
+        accounts: Vec<AccountMeta>,
+    ) -> Instruction {
         let signed = Signed { leaf, expires_at: LATER, relay_fee: 0 };
         let proof = owner.main(self.state(vault).epoch).prove(leaf, &self.digest_for(vault, &signed, &action));
         self.signed_ix(vault, &self.payer.pubkey(), &signed, Some(&proof), &args, accounts)
@@ -210,7 +221,8 @@ impl Env {
     /// An instruction signed by guardian leaf `leaf` of the vault's current guardian tree.
     pub fn guardian_ix(&self, owner: &Owner, vault: &Address, leaf: u32, action: Action, args: Args) -> Instruction {
         let signed = Signed { leaf, expires_at: LATER, relay_fee: 0 };
-        let proof = owner.guardian(self.state(vault).guardian_epoch).prove(leaf, &self.digest_for(vault, &signed, &action));
+        let proof =
+            owner.guardian(self.state(vault).guardian_epoch).prove(leaf, &self.digest_for(vault, &signed, &action));
         self.signed_ix(vault, &self.payer.pubkey(), &signed, Some(&proof), &args, vec![])
     }
 
@@ -219,7 +231,14 @@ impl Env {
     }
 
     pub fn set_guardian_ix(&self, owner: &Owner, vault: &Address, leaf: u32, guardian_root: [u8; 32]) -> Instruction {
-        self.main_ix(owner, vault, leaf, Action::SetGuardian { guardian_root }, Args::SetGuardian { guardian_root }, vec![])
+        self.main_ix(
+            owner,
+            vault,
+            leaf,
+            Action::SetGuardian { guardian_root },
+            Args::SetGuardian { guardian_root },
+            vec![],
+        )
     }
 
     pub fn propose_ix(&self, owner: &Owner, vault: &Address, leaf: u32, new_root: [u8; 32]) -> Instruction {
@@ -227,7 +246,11 @@ impl Env {
     }
 
     pub fn execute_recovery_ix(&self, vault: &Address) -> Instruction {
-        Instruction { program_id: self.program, accounts: vec![AccountMeta::new(*vault, false)], data: encode::execute_recovery() }
+        Instruction {
+            program_id: self.program,
+            accounts: vec![AccountMeta::new(*vault, false)],
+            data: encode::execute_recovery(),
+        }
     }
 
     pub fn cancel_ix(&self, owner: &Owner, vault: &Address, leaf: u32) -> Instruction {

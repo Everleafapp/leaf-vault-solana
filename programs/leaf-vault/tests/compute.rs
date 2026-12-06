@@ -19,7 +19,14 @@ fn measure(env: &mut Env, owner: &Owner, v: &Address, leaf: u32, expires_at: i64
     let action = Action::WithdrawSol { recipient: to.to_bytes(), lamports: SOL / 100 };
     let d = env.digest_for(v, &signed, &action);
     let proof = owner.main(0).prove(leaf, &d);
-    let ix = env.signed_ix(v, &env.payer.pubkey(), &signed, Some(&proof), &Args::WithdrawSol { lamports: SOL / 100 }, vec![AccountMeta::new(to, false)]);
+    let ix = env.signed_ix(
+        v,
+        &env.payer.pubkey(),
+        &signed,
+        Some(&proof),
+        &Args::WithdrawSol { lamports: SOL / 100 },
+        vec![AccountMeta::new(to, false)],
+    );
     let meta = env.send(&[ix]).unwrap();
     (verify_steps(&d), meta.compute_units_consumed)
 }
@@ -49,7 +56,14 @@ fn verification_cost_is_linear_in_chain_steps_and_fits_a_transaction() {
     let action = Action::WithdrawSol { recipient: to.to_bytes(), lamports: SOL / 100 };
     let d = env.digest_for(&v, &signed, &action);
     let proof = owner.main(0).prove(24, &d);
-    let ix = env.signed_ix(&v, &env.payer.pubkey(), &signed, Some(&proof), &Args::WithdrawSol { lamports: SOL / 100 }, vec![AccountMeta::new(to, false)]);
+    let ix = env.signed_ix(
+        &v,
+        &env.payer.pubkey(),
+        &signed,
+        Some(&proof),
+        &Args::WithdrawSol { lamports: SOL / 100 },
+        vec![AccountMeta::new(to, false)],
+    );
     let high = (verify_steps(&d), env.send(&[ix]).unwrap().compute_units_consumed);
     pts.push(high);
 

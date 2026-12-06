@@ -38,7 +38,13 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
 
 /// Create the vault PDA for (cluster, first_root, pub_seed). Anyone may call; the payer pays any rent shortfall.
 /// The address may already hold lamports (deposits made before the vault existed).
-fn create(program_id: &Pubkey, accounts: &[AccountInfo], cluster: [u8; 32], first_root: [u8; 32], pub_seed: [u8; 32]) -> ProgramResult {
+fn create(
+    program_id: &Pubkey,
+    accounts: &[AccountInfo],
+    cluster: [u8; 32],
+    first_root: [u8; 32],
+    pub_seed: [u8; 32],
+) -> ProgramResult {
     let it = &mut accounts.iter();
     let vault = next_account_info(it)?;
     let payer = next_account_info(it)?;
@@ -109,7 +115,13 @@ fn execute_recovery(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramRes
 
 /// A signed action (instructions 1..6): check the leaf, verify the one-time signature over the action's digest,
 /// spend the leaf, apply the action, pay the relayer.
-fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, proof: Proof, args: Args) -> ProgramResult {
+fn signed_action(
+    program_id: &Pubkey,
+    accounts: &[AccountInfo],
+    signed: Signed,
+    proof: Proof,
+    args: Args,
+) -> ProgramResult {
     let it = &mut accounts.iter();
     let vault = next_account_info(it)?;
     let relayer = next_account_info(it)?;
@@ -302,14 +314,22 @@ fn stage_sig(program_id: &Pubkey, accounts: &[AccountInfo], offset: u16, bytes: 
         return Err(VaultError::BufferOverflow.into());
     }
     if buffer.owner != program_id {
-        let (pda, bump) = Pubkey::find_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref()], program_id);
+        let (pda, bump) =
+            Pubkey::find_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref()], program_id);
         if pda != *buffer.key {
             return Err(VaultError::InvalidBuffer.into());
         }
         if *system.key != system_program::ID {
             return Err(ProgramError::IncorrectProgramId);
         }
-        create_pda(program_id, relayer, buffer, system, BUFFER_SIZE, &[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[bump]])?;
+        create_pda(
+            program_id,
+            relayer,
+            buffer,
+            system,
+            BUFFER_SIZE,
+            &[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[bump]],
+        )?;
         let mut d = buffer.try_borrow_mut_data()?;
         d[..8].copy_from_slice(&BUFFER_DISCRIMINATOR);
         d[8] = bump;
@@ -334,7 +354,12 @@ fn close_buffer(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult 
 }
 
 /// The buffer must be this program's signature buffer at PDA ["sig", vault, relayer].
-fn check_buffer(program_id: &Pubkey, buffer: &AccountInfo, vault: &AccountInfo, relayer: &AccountInfo) -> ProgramResult {
+fn check_buffer(
+    program_id: &Pubkey,
+    buffer: &AccountInfo,
+    vault: &AccountInfo,
+    relayer: &AccountInfo,
+) -> ProgramResult {
     if buffer.owner != program_id || buffer.data_len() != BUFFER_SIZE {
         return Err(VaultError::InvalidBuffer.into());
     }
@@ -342,8 +367,9 @@ fn check_buffer(program_id: &Pubkey, buffer: &AccountInfo, vault: &AccountInfo, 
     if d[..8] != BUFFER_DISCRIMINATOR {
         return Err(VaultError::InvalidBuffer.into());
     }
-    let pda = Pubkey::create_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[d[8]]], program_id)
-        .map_err(|_| VaultError::InvalidBuffer)?;
+    let pda =
+        Pubkey::create_program_address(&[BUFFER_SEED, vault.key.as_ref(), relayer.key.as_ref(), &[d[8]]], program_id)
+            .map_err(|_| VaultError::InvalidBuffer)?;
     if pda != *buffer.key {
         return Err(VaultError::InvalidBuffer.into());
     }

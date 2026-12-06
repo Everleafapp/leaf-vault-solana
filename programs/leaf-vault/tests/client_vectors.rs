@@ -55,11 +55,15 @@ fn client_signed_actions_run_on_the_program() {
             VaultInstruction::Signed { signed, proof: Proof::Inline(_), args } => (signed, args),
             other => panic!("{name}: {other:?}"),
         };
-        assert_eq!(signed, Signed { leaf: st["leaf"].as_u64().unwrap() as u32, expires_at: 4_000_000_000, relay_fee: 0 });
+        assert_eq!(
+            signed,
+            Signed { leaf: st["leaf"].as_u64().unwrap() as u32, expires_at: 4_000_000_000, relay_fee: 0 }
+        );
         let (action, extra) = match args {
-            Args::WithdrawSol { lamports } => {
-                (Action::WithdrawSol { recipient: recipient.to_bytes(), lamports }, vec![AccountMeta::new(recipient, false)])
-            }
+            Args::WithdrawSol { lamports } => (
+                Action::WithdrawSol { recipient: recipient.to_bytes(), lamports },
+                vec![AccountMeta::new(recipient, false)],
+            ),
             Args::SetGuardian { guardian_root } => (Action::SetGuardian { guardian_root }, vec![]),
             Args::ProposeRecovery { new_root } => (Action::ProposeRecovery { new_root }, vec![]),
             Args::CancelRecovery => (Action::CancelRecovery, vec![]),
@@ -67,17 +71,25 @@ fn client_signed_actions_run_on_the_program() {
             Args::TransferToken { .. } => unreachable!(),
         };
         let epoch = st["epoch"].as_u64().unwrap() as u32;
-        assert_eq!(digest(&cluster, &program.to_bytes(), &vault.to_bytes(), epoch, &signed, &action), h32(&st["digest"]), "{name}");
+        assert_eq!(
+            digest(&cluster, &program.to_bytes(), &vault.to_bytes(), epoch, &signed, &action),
+            h32(&st["digest"]),
+            "{name}"
+        );
         let mut accounts = vec![
             AccountMeta::new(vault, false),
             AccountMeta::new(env.payer.pubkey(), true),
             AccountMeta::new_readonly(program, false),
         ];
         accounts.extend(extra);
-        env.send(&[Instruction { program_id: program, accounts, data }]).unwrap_or_else(|e| panic!("{name}: {:?}", e.err));
+        env.send(&[Instruction { program_id: program, accounts, data }])
+            .unwrap_or_else(|e| panic!("{name}: {:?}", e.err));
     }
     let s = env.state(&vault);
-    assert_eq!((s.root, s.epoch, s.next_leaf, s.guardian_root, s.guardian_epoch), (h32(&v["newRoot"]), 1, 1, h32(&v["guardianRoot"]), 1));
+    assert_eq!(
+        (s.root, s.epoch, s.next_leaf, s.guardian_root, s.guardian_epoch),
+        (h32(&v["newRoot"]), 1, 1, h32(&v["guardianRoot"]), 1)
+    );
     assert_eq!(s.pending_root, [0; 32]);
     assert_eq!(env.balance(&recipient), 750_000_000);
 }

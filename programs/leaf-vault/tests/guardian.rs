@@ -59,7 +59,7 @@ fn propose_needs_a_guardian_an_unused_leaf_and_a_guardian_signature() {
     assert_eq!(custom(&env.send(&[env.propose_ix(&owner, &v, 0, new_root)])), Some(VaultError::NoGuardian as u32));
     env.send(&[env.set_guardian_ix(&owner, &v, 0, owner.guardian(1).root())]).unwrap();
     let ix = env.propose_ix(&owner, &v, 3, new_root);
-    env.send(&[ix.clone()]).unwrap();
+    env.send(std::slice::from_ref(&ix)).unwrap();
     assert_eq!(custom(&env.send(&[ix])), Some(VaultError::LeafUsed as u32));
     assert_eq!(custom(&env.send(&[env.propose_ix(&owner, &v, 2, new_root)])), Some(VaultError::LeafUsed as u32));
     // A main-tree signature cannot propose: the digest names the guardian tree and its root differs.

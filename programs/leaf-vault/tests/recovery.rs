@@ -30,7 +30,10 @@ fn recovery_waits_the_full_delay_then_anyone_installs_it() {
     let ix = env.execute_recovery_ix(&v);
     env.send_with(&[ix], &stranger, &[]).unwrap();
     let s = env.state(&v);
-    assert_eq!((s.root, s.epoch, s.next_leaf, s.pending_root, s.recovery_ready_at), (owner.main(1).root(), 1, 0, [0; 32], 0));
+    assert_eq!(
+        (s.root, s.epoch, s.next_leaf, s.pending_root, s.recovery_ready_at),
+        (owner.main(1).root(), 1, 0, [0; 32], 0)
+    );
     // The recovered tree spends; signatures must not expire before the new clock.
     env.set_time(NOW);
     let to = Address::new_unique();
@@ -88,7 +91,10 @@ fn the_main_tree_cancels_a_recovery_even_with_a_reserved_leaf() {
     let (mut env, owner, v) = proposed(67);
     env.send(&[env.cancel_ix(&owner, &v, 4080)]).unwrap();
     let s = env.state(&v);
-    assert_eq!((s.pending_root, s.recovery_ready_at, s.next_reserved, s.root), ([0; 32], 0, 4081, owner.main(0).root()));
+    assert_eq!(
+        (s.pending_root, s.recovery_ready_at, s.next_reserved, s.root),
+        ([0; 32], 0, 4081, owner.main(0).root())
+    );
     env.set_time(NOW + DELAY);
     assert_eq!(custom(&env.send(&[env.execute_recovery_ix(&v)])), Some(VaultError::NoPendingRecovery as u32));
     // Nothing left to cancel.

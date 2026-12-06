@@ -57,7 +57,14 @@ pub fn leaf_from_sig(sig: &[u8], digest: &[u8; 32], pub_seed: &[u8; 32], kind: u
 }
 
 /// The root a leaf hashes to through its authentication path (path[h] = the sibling at height h, bottom first).
-pub fn root_from_path(leaf_hash: &[u8; 32], leaf: u32, path: &[u8], pub_seed: &[u8; 32], kind: u8, epoch: u32) -> [u8; 32] {
+pub fn root_from_path(
+    leaf_hash: &[u8; 32],
+    leaf: u32,
+    path: &[u8],
+    pub_seed: &[u8; 32],
+    kind: u8,
+    epoch: u32,
+) -> [u8; 32] {
     assert_eq!(path.len(), PATH_BYTES);
     let mut node = *leaf_hash;
     for h in 0..HEIGHT {
@@ -75,7 +82,15 @@ pub fn root_from_path(leaf_hash: &[u8; 32], leaf: u32, path: &[u8], pub_seed: &[
 
 /// True if `proof` (signature followed by its authentication path) signs `digest` with leaf `leaf` of the tree
 /// (kind, epoch) whose root is `root`.
-pub fn verify(proof: &[u8], digest: &[u8; 32], root: &[u8; 32], pub_seed: &[u8; 32], kind: u8, epoch: u32, leaf: u32) -> bool {
+pub fn verify(
+    proof: &[u8],
+    digest: &[u8; 32],
+    root: &[u8; 32],
+    pub_seed: &[u8; 32],
+    kind: u8,
+    epoch: u32,
+    leaf: u32,
+) -> bool {
     if leaf >= LEAVES || proof.len() != PROOF_BYTES {
         return false;
     }

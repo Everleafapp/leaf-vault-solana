@@ -14,9 +14,7 @@ pub mod wots;
 
 #[cfg(not(feature = "no-entrypoint"))]
 mod entrypoint {
-    use solana_program::{
-        account_info::AccountInfo, entrypoint, entrypoint::ProgramResult, pubkey::Pubkey,
-    };
+    use solana_program::{account_info::AccountInfo, entrypoint, entrypoint::ProgramResult, pubkey::Pubkey};
 
     entrypoint!(process_instruction);
 

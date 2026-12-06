@@ -43,7 +43,7 @@ fn regrow_to_zero_fails_and_replay_fails() {
     let v = env.create_vault(&owner, SOL);
     assert_eq!(custom(&env.send(&[env.regrow_ix(&owner, &v, 0, [0; 32])])), Some(VaultError::ZeroRoot as u32));
     let ix = env.regrow_ix(&owner, &v, 1, owner.main(1).root());
-    env.send(&[ix.clone()]).unwrap();
+    env.send(std::slice::from_ref(&ix)).unwrap();
     // The same signature again: epoch 1 now, so its digest no longer matches.
     assert_eq!(custom(&env.send(&[ix])), Some(VaultError::BadSignature as u32));
 }

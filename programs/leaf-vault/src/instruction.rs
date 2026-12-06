@@ -183,9 +183,9 @@ pub mod encode {
                 d.extend_from_slice(&amount.to_le_bytes());
                 d.push(*decimals);
             }
-            Args::Regrow { new_root: x } | Args::SetGuardian { guardian_root: x } | Args::ProposeRecovery { new_root: x } => {
-                d.extend_from_slice(x)
-            }
+            Args::Regrow { new_root: x }
+            | Args::SetGuardian { guardian_root: x }
+            | Args::ProposeRecovery { new_root: x } => d.extend_from_slice(x),
             Args::CancelRecovery => {}
         }
         d
@@ -269,7 +269,10 @@ mod tests {
     #[test]
     fn stage_sig_takes_the_rest() {
         let d = encode::stage_sig(900, &[1, 2, 3]);
-        assert_eq!(VaultInstruction::unpack(&d).unwrap(), VaultInstruction::StageSig { offset: 900, bytes: &[1, 2, 3] });
+        assert_eq!(
+            VaultInstruction::unpack(&d).unwrap(),
+            VaultInstruction::StageSig { offset: 900, bytes: &[1, 2, 3] }
+        );
         assert_eq!(VaultInstruction::unpack(&encode::close_buffer()).unwrap(), VaultInstruction::CloseBuffer);
         assert_eq!(VaultInstruction::unpack(&encode::execute_recovery()).unwrap(), VaultInstruction::ExecuteRecovery);
     }

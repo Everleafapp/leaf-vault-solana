@@ -12,12 +12,29 @@ use solana_signer::Signer;
 
 const SOL: u64 = 1_000_000_000;
 
+#[allow(clippy::too_many_arguments)]
 /// A WithdrawSol instruction signed by main leaf `leaf` of `owner`'s epoch-0 tree.
-fn withdraw(env: &Env, owner: &Owner, vault: &Address, relayer: &Address, leaf: u32, to: &Address, lamports: u64, fee: u64) -> Instruction {
+fn withdraw(
+    env: &Env,
+    owner: &Owner,
+    vault: &Address,
+    relayer: &Address,
+    leaf: u32,
+    to: &Address,
+    lamports: u64,
+    fee: u64,
+) -> Instruction {
     let signed = Signed { leaf, expires_at: LATER, relay_fee: fee };
     let action = Action::WithdrawSol { recipient: to.to_bytes(), lamports };
     let proof = owner.main(env.state(vault).epoch).prove(leaf, &env.digest_for(vault, &signed, &action));
-    env.signed_ix(vault, relayer, &signed, Some(&proof), &Args::WithdrawSol { lamports }, vec![AccountMeta::new(*to, false)])
+    env.signed_ix(
+        vault,
+        relayer,
+        &signed,
+        Some(&proof),
+        &Args::WithdrawSol { lamports },
+        vec![AccountMeta::new(*to, false)],
+    )
 }
 
 #[test]
@@ -41,7 +58,7 @@ fn replaying_a_signature_fails() {
     let v = env.create_vault(&owner, 3 * SOL);
     let to = Address::new_unique();
     let ix = withdraw(&env, &owner, &v, &env.payer.pubkey(), 0, &to, SOL, 0);
-    env.send(&[ix.clone()]).unwrap();
+    env.send(std::slice::from_ref(&ix)).unwrap();
     assert_eq!(custom(&env.send(&[ix])), Some(VaultError::LeafUsed as u32));
     assert_eq!(env.balance(&to), SOL);
 }
@@ -69,7 +86,14 @@ fn a_signature_claimed_for_another_leaf_fails() {
     let signed = Signed { leaf: 4, expires_at: LATER, relay_fee: 0 };
     let action = Action::WithdrawSol { recipient: to.to_bytes(), lamports: SOL };
     let proof = owner.main(0).prove(3, &env.digest_for(&v, &signed, &action));
-    let ix = env.signed_ix(&v, &env.payer.pubkey(), &signed, Some(&proof), &Args::WithdrawSol { lamports: SOL }, vec![AccountMeta::new(to, false)]);
+    let ix = env.signed_ix(
+        &v,
+        &env.payer.pubkey(),
+        &signed,
+        Some(&proof),
+        &Args::WithdrawSol { lamports: SOL },
+        vec![AccountMeta::new(to, false)],
+    );
     assert_eq!(custom(&env.send(&[ix])), Some(VaultError::BadSignature as u32));
 }
 
@@ -130,7 +154,7 @@ fn expired_actions_fail() {
     let to = Address::new_unique();
     let ix = withdraw(&env, &owner, &v, &env.payer.pubkey(), 0, &to, SOL, 0);
     env.set_time(LATER + 1);
-    assert_eq!(custom(&env.send(&[ix.clone()])), Some(VaultError::Expired as u32));
+    assert_eq!(custom(&env.send(std::slice::from_ref(&ix))), Some(VaultError::Expired as u32));
     env.set_time(LATER);
     env.send(&[ix]).unwrap();
 }

@@ -114,7 +114,14 @@ pub fn preimage(
     w.buf[..w.len].to_vec()
 }
 
-fn write(cluster: &[u8; 32], program_id: &[u8; 32], vault: &[u8; 32], epoch: u32, signed: &Signed, action: &Action) -> Writer {
+fn write(
+    cluster: &[u8; 32],
+    program_id: &[u8; 32],
+    vault: &[u8; 32],
+    epoch: u32,
+    signed: &Signed,
+    action: &Action,
+) -> Writer {
     let mut w = Writer { buf: [0u8; 320], len: 0 };
     w.put(&DOMAIN);
     w.put(&[action.tag()]);
@@ -153,7 +160,13 @@ mod tests {
     fn all_actions() -> Vec<Action> {
         vec![
             Action::WithdrawSol { recipient: [1; 32], lamports: 2 },
-            Action::TransferToken { token_program: [3; 32], mint: [4; 32], destination: [5; 32], amount: 6, decimals: 7 },
+            Action::TransferToken {
+                token_program: [3; 32],
+                mint: [4; 32],
+                destination: [5; 32],
+                amount: 6,
+                decimals: 7,
+            },
             Action::Regrow { new_root: [8; 32] },
             Action::SetGuardian { guardian_root: [8; 32] },
             Action::CancelRecovery,
