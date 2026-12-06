@@ -1,15 +1,18 @@
 //! Instruction handlers.
 
+use crate::digest::{digest, Action, Signed};
 use crate::error::VaultError;
-use crate::instruction::VaultInstruction;
+use crate::instruction::{Args, Proof, VaultInstruction};
+use crate::params::{KIND_MAIN, LEAVES, RESERVED_START};
 use crate::state::{vault_id, VaultState, VAULT_SEED, VAULT_SIZE};
+use crate::wots::verify;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
     entrypoint::ProgramResult,
     program::invoke_signed,
     program_error::ProgramError,
     pubkey::Pubkey,
-    sysvar::{rent::Rent, Sysvar},
+    sysvar::{clock::Clock, rent::Rent, Sysvar},
 };
 use solana_system_interface::{instruction as system_instruction, program as system_program};
 
@@ -18,6 +21,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         VaultInstruction::Create { cluster, first_root, pub_seed } => {
             create(program_id, accounts, cluster, first_root, pub_seed)
         }
+        VaultInstruction::Signed { signed, proof, args } => signed_action(program_id, accounts, signed, proof, args),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -75,4 +79,117 @@ pub(crate) fn create_pda<'a>(
     }
     invoke_signed(&system_instruction::allocate(target.key, size as u64), &[target.clone(), system.clone()], &[seeds])?;
     invoke_signed(&system_instruction::assign(target.key, program_id), &[target.clone(), system.clone()], &[seeds])
+}
+
+/// A signed action (instructions 1..6): check the leaf, verify the one-time signature over the action's digest,
+/// spend the leaf, apply the action, pay the relayer.
+fn signed_action(program_id: &Pubkey, accounts: &[AccountInfo], signed: Signed, proof: Proof, args: Args) -> ProgramResult {
+    let it = &mut accounts.iter();
+    let vault = next_account_info(it)?;
+    let relayer = next_account_info(it)?;
+    let buffer = next_account_info(it)?;
+    if !relayer.is_signer || !relayer.is_writable {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    let mut state = load_vault(program_id, vault)?;
+    let now = Clock::get()?.unix_timestamp;
+    if now > signed.expires_at {
+        return Err(VaultError::Expired.into());
+    }
+
+    let action = match args {
+        Args::WithdrawSol { lamports } => {
+            let recipient = next_account_info(it)?;
+            Action::WithdrawSol { recipient: recipient.key.to_bytes(), lamports }
+        }
+        _ => return Err(ProgramError::InvalidInstructionData),
+    };
+
+    // Which tree, and is this leaf still unused?
+    let leaf = signed.leaf;
+    if leaf >= LEAVES {
+        return Err(VaultError::LeafOutOfRange.into());
+    }
+    let (root, epoch) = if action.tree_kind() == KIND_MAIN {
+        let reserved = leaf >= RESERVED_START;
+        if reserved && !action.is_management() {
+            return Err(VaultError::ReservedLeafAction.into());
+        }
+        if leaf < if reserved { state.next_reserved } else { state.next_leaf } {
+            return Err(VaultError::LeafUsed.into());
+        }
+        (state.root, state.epoch)
+    } else {
+        if state.guardian_root == [0u8; 32] {
+            return Err(VaultError::NoGuardian.into());
+        }
+        if leaf < state.next_guardian_leaf {
+            return Err(VaultError::LeafUsed.into());
+        }
+        (state.guardian_root, state.guardian_epoch)
+    };
+
+    let d = digest(&state.cluster, &program_id.to_bytes(), &vault.key.to_bytes(), epoch, &signed, &action);
+    let ok = match proof {
+        Proof::Inline(p) => verify(p, &d, &root, &state.pub_seed, action.tree_kind(), epoch, leaf),
+        Proof::Buffer => return Err(ProgramError::InvalidInstructionData),
+    };
+    if !ok {
+        return Err(VaultError::BadSignature.into());
+    }
+
+    // Spend the leaf before anything else happens.
+    if action.tree_kind() == KIND_MAIN {
+        if leaf >= RESERVED_START {
+            state.next_reserved = leaf + 1;
+        } else {
+            state.next_leaf = leaf + 1;
+        }
+    } else {
+        state.next_guardian_leaf = leaf + 1;
+    }
+
+    let floor = Rent::get()?.minimum_balance(VAULT_SIZE);
+    match action {
+        Action::WithdrawSol { lamports, .. } => {
+            let recipient = &accounts[3];
+            if recipient.key == vault.key {
+                return Err(VaultError::InvalidRecipient.into());
+            }
+            move_lamports(vault, recipient, lamports, floor)?;
+        }
+        _ => unreachable!(),
+    }
+    if signed.relay_fee > 0 {
+        move_lamports(vault, relayer, signed.relay_fee, floor)?;
+    }
+    state.pack(&mut vault.try_borrow_mut_data()?)?;
+    let _ = buffer;
+    Ok(())
+}
+
+/// The vault account, checked: owned by this program, a vault, at its own PDA.
+fn load_vault(program_id: &Pubkey, vault: &AccountInfo) -> Result<VaultState, ProgramError> {
+    if vault.owner != program_id || !vault.is_writable {
+        return Err(VaultError::InvalidVault.into());
+    }
+    let state = VaultState::unpack(&vault.try_borrow_data()?).map_err(|_| VaultError::InvalidVault)?;
+    let pda = Pubkey::create_program_address(&[VAULT_SEED, &state.vault_id, &[state.bump]], program_id)
+        .map_err(|_| VaultError::InvalidVault)?;
+    if pda != *vault.key {
+        return Err(VaultError::InvalidVault.into());
+    }
+    Ok(state)
+}
+
+/// Move lamports out of the vault, never below its rent-exempt floor.
+fn move_lamports(vault: &AccountInfo, to: &AccountInfo, amount: u64, floor: u64) -> ProgramResult {
+    let have = vault.lamports();
+    if have.checked_sub(amount).map_or(true, |left| left < floor) {
+        return Err(VaultError::InsufficientFunds.into());
+    }
+    **vault.try_borrow_mut_lamports()? = have - amount;
+    let to_have = to.lamports();
+    **to.try_borrow_mut_lamports()? = to_have.checked_add(amount).ok_or(ProgramError::ArithmeticOverflow)?;
+    Ok(())
 }
