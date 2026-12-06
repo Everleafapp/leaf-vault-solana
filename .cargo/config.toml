@@ -1,0 +1,3 @@
+# Pick dependency versions that support our rustc (1.89 in the SBF platform tools, 1.95 on the host).
+[resolver]
+incompatible-rust-versions = "fallback"

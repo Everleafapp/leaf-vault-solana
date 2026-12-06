@@ -1,0 +1,22 @@
+[workspace]
+members = ["programs/leaf-vault"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/Everleafapp/leaf-vault-solana"
+
+# Tests build whole 4,096-leaf trees (about 4.1 million keccak calls): keep the hashing optimised in test builds.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
