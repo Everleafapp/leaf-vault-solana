@@ -4,6 +4,7 @@
 pub mod digest;
 pub mod error;
 pub mod hash;
+pub mod instruction;
 pub mod params;
 #[cfg(not(target_os = "solana"))]
 pub mod signer;
