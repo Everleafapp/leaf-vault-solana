@@ -5,7 +5,7 @@
 use leaf_vault::digest::{digest, Action, Signed};
 use leaf_vault::instruction::{encode, Args};
 use leaf_vault::params::{KIND_GUARDIAN, KIND_MAIN};
-use leaf_vault::signer::{pub_seed_of, Tree, TreeKey};
+use leaf_vault::signer::{pub_seed_of, tree_key_with_pub_seed, Tree};
 use leaf_vault::state::{vault_id, VaultState, BUFFER_SEED, VAULT_SEED};
 use litesvm::types::{FailedTransactionMetadata, TransactionMetadata};
 use litesvm::LiteSVM;
@@ -40,7 +40,7 @@ pub fn tree(seed: [u8; 32], pub_seed: [u8; 32], kind: u8, epoch: u32) -> Arc<Tre
         let mut m = CACHE.get_or_init(Default::default).lock().unwrap();
         m.entry((seed, pub_seed, kind, epoch)).or_default().clone()
     };
-    cell.get_or_init(|| Arc::new(TreeKey::with_pub_seed(seed, pub_seed, kind, epoch).build())).clone()
+    cell.get_or_init(|| Arc::new(tree_key_with_pub_seed(seed, pub_seed, kind, epoch).build())).clone()
 }
 
 /// A vault owner: the main secret and an optional guardian secret.

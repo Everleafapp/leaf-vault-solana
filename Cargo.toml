@@ -1,5 +1,6 @@
 [workspace]
-members = ["programs/leaf-vault"]
+members = ["programs/leaf-vault", "crates/leaf-wots"]
+exclude = ["fuzz"]
 resolver = "2"
 
 [workspace.package]
