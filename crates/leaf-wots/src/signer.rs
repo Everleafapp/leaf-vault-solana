@@ -52,7 +52,16 @@ fn chain_secret(leaf_key: &[u8; 32], i: usize) -> [u8; 32] {
 
 /// Walk chain `i` of `leaf` from step `start` for `steps` steps.
 #[allow(clippy::too_many_arguments)]
-pub fn chain(x: [u8; 32], start: usize, steps: usize, pub_seed: &[u8; 32], kind: u8, epoch: u32, leaf: u32, i: usize) -> [u8; 32] {
+pub fn chain(
+    x: [u8; 32],
+    start: usize,
+    steps: usize,
+    pub_seed: &[u8; 32],
+    kind: u8,
+    epoch: u32,
+    leaf: u32,
+    i: usize,
+) -> [u8; 32] {
     assert!(start + steps < W);
     let mut v = x;
     for s in start..start + steps {
@@ -87,7 +96,16 @@ impl TreeKey {
         let lk = leaf_key(&self.domain, &self.seed, self.kind, self.epoch, leaf);
         let mut pks = Vec::with_capacity(LEN * N);
         for i in 0..LEN {
-            pks.extend_from_slice(&chain(chain_secret(&lk, i), 0, W - 1, &self.pub_seed, self.kind, self.epoch, leaf, i));
+            pks.extend_from_slice(&chain(
+                chain_secret(&lk, i),
+                0,
+                W - 1,
+                &self.pub_seed,
+                self.kind,
+                self.epoch,
+                leaf,
+                i,
+            ));
         }
         tweak_hash(&self.pub_seed, &adrs(ADRS_LEAF, self.kind, self.epoch, leaf, 0, 0), &[&pks])
     }
@@ -97,7 +115,16 @@ impl TreeKey {
         let lk = leaf_key(&self.domain, &self.seed, self.kind, self.epoch, leaf);
         let mut out = Vec::with_capacity(LEN * N);
         for (i, d) in digits(digest).iter().enumerate() {
-            out.extend_from_slice(&chain(chain_secret(&lk, i), 0, *d as usize, &self.pub_seed, self.kind, self.epoch, leaf, i));
+            out.extend_from_slice(&chain(
+                chain_secret(&lk, i),
+                0,
+                *d as usize,
+                &self.pub_seed,
+                self.kind,
+                self.epoch,
+                leaf,
+                i,
+            ));
         }
         out
     }
