@@ -103,12 +103,14 @@ await submitAction({ connection, relayer, programId, vault, signed, action, proo
 
 ## Deployment status
 
-- **Devnet: not deployed yet.** The devnet RPC faucet is closed ("Request test SOL at faucet.solana.com") and the
-  public airdrop was rate-limited, so no throwaway deployer could be funded. To deploy, fund a throwaway keypair and run
+- **Devnet: not deployed yet** (checked 2026-12-07). The devnet RPC faucet is closed ("Request test SOL at
+  faucet.solana.com", which needs a person) and the public airdrop was rate-limited, so no throwaway deployer could be
+  funded. To deploy, fund a throwaway keypair and run
   `solana program deploy target/deploy/leaf_vault.so -u devnet --keypair <payer>`, then
   `cd client && npm run devnet -- --program <program id>`.
-- **Local validator:** deployed and exercised end to end (create, fund, staged withdraw) with `client/scripts/devnet.ts
-  --rpc http://127.0.0.1:8899`.
+- **Local validator (Agave 4.4.2):** deployed and exercised end to end (create, fund, inline v1 withdraw, staged
+  withdraw) with `client/scripts/devnet.ts --rpc http://127.0.0.1:8899`; see
+  [runs/2026-12-07-local-validator-v1.md](runs/2026-12-07-local-validator-v1.md).
 - **Mainnet: no.** Not before an independent audit, and then only as an immutable program.
 
 ## Prior art
