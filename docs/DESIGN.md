@@ -271,5 +271,34 @@ From `programs/leaf-vault/tests/compute.rs` and `tests/transfer_token.rs` (relea
   because the key is one-time. We took from it the idea of deriving the vault PDA from the key commitment and the use of
   the keccak syscall for chain hashing. We differ by keeping a 4,096-key tree per vault (the address survives many
   spends), full 256-bit hashes with a checksum, guardian recovery, and SPL token support. Its first scheme (224-bit, no
-  checksum) was later replaced by its authors; this design does not share that weakness.
+  checksum) was later replaced by its authors; this design does not share that weakness (section 13).
 - **SPHINCS+/XMSS** for the tweakable hash and address-word style, via the EVM Leaf Vault.
+
+## 13. Note: the missing-checksum flaw of solana-winternitz 0.1.x does not apply here (checked 2026-12-07)
+
+**The flaw.** `solana-winternitz` 0.1.0 and 0.1.1 (crates.io, published 2025-01-03) sign a keccak256 digest by
+walking one hash chain per digest byte (32 chains, 224-bit chain values, 256 steps each): chain `i` is revealed at step
+`256 - d_i`, and the verifier hashes it `d_i` more times (`src/privkey.rs`, `src/signature.rs` of 0.1.1). There are no
+checksum chains. Anyone holding a signature for digest `d` can hash chain `i` forward, which lowers the revealed
+position, and so produce a valid signature for any digest `d'` with `d'_i <= d_i` on every chain. With 32 independent
+bytes, such a `d'` is found by grinding messages. The 0.3.0 README (published 2026-11-14) states that 0.2 and later are
+a new scheme (target-sum encoding, DKKW25) and that the 0.1.x scheme "must not be used". Sources: the crate sources of
+0.1.1 and 0.3.0 downloaded from crates.io on 2026-12-07; github.com/blueshift-gg/solana-winternitz.
+
+**Why it does not apply to this vault.**
+
+1. *Checksum chains.* Our digest gives 64 base-16 message digits `m_i`; three more digits encode the checksum
+   `C = sum(15 - m_i)` (`leaf_wots::digits`). If a forger raises any message digit (hashes a chain forward), `C` falls,
+   so some checksum digit must go *down*, which needs a preimage of keccak256. No digest `d' != d` has every one of
+   its 67 digits at or above those of `d`. The `checksum_domination` fuzz target and the `digits` property tests
+   check exactly this.
+2. *Direction.* Our verifier walks chain `i` from digit `a_i` to 15 (`verify_steps` = `sum(15 - a_i)`), the WOTS+
+   convention, and the checksum is over `15 - m_i`, which is the quantity a forger can only decrease.
+3. *Hash length.* Chain values are 32 bytes, not 28; every hash is tweaked with the public seed and a per-chain,
+   per-step address word, so chain values of different positions, leaves, trees and vaults are never interchangeable.
+4. *Tests.* Beyond the domination property: tampering any proof byte, the digest, leaf, kind, epoch or public seed of
+   a valid signature fails (`verify_mutation` fuzz target and unit tests), and the verifier never panics on any input
+   (`verify_no_panic`).
+
+What this note does not say: that the scheme as a whole is proven secure, or that the program is free of other bugs. It
+is not audited (see `docs/audit/`).

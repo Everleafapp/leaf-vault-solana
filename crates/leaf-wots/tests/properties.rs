@@ -25,9 +25,11 @@ proptest! {
 
     /// Raising one message digit always lowers some checksum digit.
     #[test]
-    fn raising_a_digit_lowers_the_checksum(a in any::<[u8; 32]>(), pos in 0usize..LEN1, by in 1u8..16) {
+    fn raising_a_digit_lowers_the_checksum(a in any::<[u8; 32]>(), pos in 0usize..LEN1, r in any::<u8>()) {
         let da = digits(&a);
-        prop_assume!(da[pos] as usize + by as usize <= W - 1);
+        let room = (W - 1) as u8 - da[pos];
+        prop_assume!(room > 0);
+        let by = 1 + r % room;
         let mut b = a;
         let shift = if pos % 2 == 0 { 4 } else { 0 };
         b[pos / 2] = b[pos / 2].wrapping_add(by << shift);
