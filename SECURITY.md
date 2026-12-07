@@ -1,6 +1,6 @@
 # Security
 
-**The Leaf Vault for Solana is beta software. It has not been audited. It is deployed on devnet only.** Do not put
+**The Leaf Vault for Solana is beta software. It has not been audited. It is not deployed on any public cluster.** Do not put
 funds you cannot lose in it, and do not deploy it to mainnet before an independent audit.
 
 ## Reporting a vulnerability
@@ -23,7 +23,8 @@ It does **not** protect against:
 - **One secret for two vaults.** Two vaults built from the same seed share keys. The client derives a separate seed per
   cluster and program (`client/src/seed.ts`); use it, and never reuse a seed across chains.
 - **The upgrade authority.** While the program is upgradable, whoever holds its upgrade authority (an Ed25519 key) can
-  replace the code. The devnet deployment is upgradable. A production deployment must be made immutable after audit.
+  replace the code. A production deployment must be made immutable after audit, or its authority held by a
+  hash-based scheme.
 - **The rest of Solana.** Validators, fee payers and RPC providers use Ed25519. Hash-based signatures protect the
   authorisation of spends from this vault, nothing else.
 - **Token-2022 extensions.** Transfer hooks and other extensions that need extra accounts are not supported; a mint
@@ -35,6 +36,11 @@ WOTS+ and Merkle trees rely only on the preimage and second-preimage resistance 
 reduces that to about 128 bits of security against a quantum attacker, which is considered sufficient. No elliptic-curve
 key can authorise a spend from a Leaf Vault, so Shor's algorithm does not apply to the vault's authorisation. That is
 the whole claim: it is not a statement about Solana as a whole.
+
+## Audit preparation
+
+[docs/audit/](docs/audit/) lists the scope, the invariants the program must keep and the threat model, with open
+questions for a reviewer.
 
 ## Known limitations
 

@@ -29,10 +29,10 @@ Solana quantum-safe: fee payers, validators and program upgrade authorities stil
   ProposeRecovery (guardian tree, 7-day delay), CancelRecovery, ExecuteRecovery (anyone, after the delay).
 - **Relayers.** Anyone can submit a signed action and pay the fees; the signature authorises, not the submitter. The
   vault pays the relayer exactly the signed `relay_fee`.
-- **Transaction size.** A signature plus path is 2,528 bytes. With 4,096-byte transactions an action is one
-  ~2,800-byte transaction (inline). Where clusters still enforce 1,232 bytes, which is the case for the Agave 4.0.3
-  validator used here, the relayer stages the proof into its own buffer in three transactions and the action reads it
-  (staged). The client's `auto` mode picks whichever works.
+- **Transaction size.** A signature plus path is 2,528 bytes. An inline action is one v1 transaction (SIMD-0385,
+  up to 4,096 bytes): 2,808 bytes for a WithdrawSol. Where a cluster or RPC does not take v1 transactions, the relayer
+  stages the proof into its own buffer in three classic transactions and the action reads it (staged). The client's
+  `auto` mode tries inline first and falls back to staged.
 
 Full design, parameters and the reasons for them: [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -44,19 +44,23 @@ Full design, parameters and the reasons for them: [docs/DESIGN.md](docs/DESIGN.m
 | WithdrawSol, average digest | about 94,750 CU |
 | WithdrawSol, worst-case digest | about 167,300 CU (under the 200,000 default) |
 | Staged WithdrawSol on a local validator | 103,649 CU, 4 transactions of at most 1,232 bytes |
-| Inline WithdrawSol | one 2,796-byte transaction |
+| Inline WithdrawSol on a local Agave 4.4.2 validator | one 2,808-byte v1 transaction, 99,430 CU ([runs/](runs/)) |
 
 ## Layout
 
 ```text
+crates/leaf-wots/        the WOTS+ verifier and signer, no_std, shared with other Everleaf Solana programs
 programs/leaf-vault/     the program (native, solana-program 4.0.0)
-  src/                   params, hash, wots (verifier), digest, state, instruction, processor, signer (off-chain)
+  src/                   params, hash, wots (from leaf-wots), digest, state, instruction, processor, signer (off-chain)
   tests/                 litesvm program tests, compute measurement, client cross-check
 client/                  TypeScript client (@solana/web3.js 1.98.4 + Everleaf Quantum Kit)
   src/                   pda, digest, instructions, seed, signer, state, wire, send
   scripts/               gen-vectors.ts (cross-check vectors), devnet.ts (demo)
 tests/vectors/           reference vectors and client-signed actions
 docs/DESIGN.md           the design
+docs/audit/              audit preparation: scope, invariants, threat model
+fuzz/                    cargo-fuzz targets (verifier, checksum, instruction decoder)
+runs/                    dated local-validator runs
 ci/github-actions.yml    CI workflow (copy to .github/workflows/ to enable)
 ```
 
