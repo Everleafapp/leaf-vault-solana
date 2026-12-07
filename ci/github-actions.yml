@@ -30,6 +30,21 @@ jobs:
         run: cargo build-sbf
       - name: Unit and program tests
         run: cargo test
+      - name: leaf-wots property tests
+        run: cargo test -p leaf-wots --features signer --release
+
+  fuzz-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - name: One minute per target
+        working-directory: fuzz
+        run: |
+          for t in verify_no_panic verify_mutation checksum_domination instruction_unpack; do
+            cargo +nightly fuzz run "$t" -- -max_total_time=60
+          done
 
   client:
     runs-on: ubuntu-24.04
