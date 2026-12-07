@@ -45,16 +45,21 @@ compute. Clients still request 250,000 CU to leave room for the token CPI.
 
 **Transaction size.** A signature plus its path is 2,528 bytes. That does not fit the classic 1,232-byte packet, but
 fits the 4,096-byte transaction size (SIMD-0296) with room for the accounts and the action: an inline WithdrawSol
-transaction is 2,796 bytes (measured in `tests/staged.rs`). Where large transactions are
+transaction is 2,808 bytes as v1 (measured on a local validator, `runs/`). Where large transactions are
 not available on a cluster, a relayer uploads the 2,528 bytes first, in three `StageSig` transactions, into a buffer
 account only it can write, and the action then reads the signature from the buffer (section 6). So the program supports
 both: **inline** (one transaction) and **staged** (three or four small transactions plus the action).
 
-**Where the 4,096-byte size is not live yet.** The Agave 4.0.3 test validator and RPC used to test this repo still
-reject transactions above 1,232 bytes (`VersionedTransaction too large: 3784 bytes (max: encoded/raw 1644/1232)`), so
-today the staged path is the one that runs. The client's `auto` mode tries inline and falls back to staged when the
-cluster refuses the size; once SIMD-0296 is active the same code sends one transaction instead of four. Measured on the
-local validator: a staged WithdrawSol action costs 103,649 CU including the compute-budget instruction.
+**v1 transactions.** The 4,096-byte size applies only to transactions in the v1 format (SIMD-0385, version byte
+129); legacy and v0 transactions stay at 1,232 bytes. The client builds v1 itself (`client/src/wire.ts`), since
+@solana/web3.js 1.x does not know the format, and requests compute units and the loaded-accounts limit through the v1
+config fields (v1 ignores ComputeBudget instructions and reads an unset limit as 0). Status read with the Agave 4.4.2
+CLI on 2026-12-07 (`solana feature status`, feature `txv1aq4pp281K9um3tnPgkfX8UqtFT6wcVW3hNezGLL`, "SIMD-0385:
+Transaction V1"): active on mainnet since epoch 1035 and on devnet since epoch 1140. On a local Agave 4.4.2 test
+validator an inline WithdrawSol landed as one 2,808-byte v1 transaction using 99,430 CU (`runs/`). Earlier, the Agave
+4.0.3 test validator refused the large legacy transaction (`VersionedTransaction too large: 3784 bytes (max:
+encoded/raw 1644/1232)`), which is why the staged path exists. A staged WithdrawSol action costs 103,649 CU including
+the compute-budget instruction (Agave 4.0.3 local validator).
 
 **Alternatives considered.**
 
@@ -263,6 +268,11 @@ From `programs/leaf-vault/tests/compute.rs` and `tests/transfer_token.rs` (relea
   vault, expired, reserved-leaf limits, recovery delay, staged mode, and compute.
 - Cross-check: the TypeScript client signs with the Quantum Kit and writes `tests/vectors/client-actions.json`; the
   program tests replay those signatures against the program.
+- Property tests (`crates/leaf-wots/tests/properties.rs`) and cargo-fuzz targets (`fuzz/`): the checksum property,
+  tampered signatures, random proofs, and the instruction decoder on any bytes. Fuzzing hours are recorded in `runs/`.
+- v1 wire format: `client/test/wire.test.ts` reads the client's v1 bytes back with an independent parser written from
+  the SIMD-0385 text and checks the Ed25519 signatures over the signed bytes; the local-validator run in `runs/` shows
+  a validator accepting them.
 
 ## 12. Prior art and credits
 
