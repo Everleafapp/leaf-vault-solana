@@ -26,4 +26,4 @@ A one-time key that signs two different digests leaks enough to forge a third. T
 program using it must refuse a used leaf, and the signer must record a leaf as used before releasing a signature.
 
 The scheme, the reasons for its parameters and why the missing-checksum flaw of early Solana Winternitz code does not
-apply: [docs/DESIGN.md](../../docs/DESIGN.md), sections 2 and 13. MIT licence.
+apply: [docs/DESIGN.md](https://github.com/Everleafapp/leaf-vault-solana/blob/main/docs/DESIGN.md), sections 2 and 13. MIT licence.
