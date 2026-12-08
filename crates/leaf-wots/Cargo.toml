@@ -6,7 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage = "https://github.com/Everleafapp/leaf-vault-solana/tree/main/crates/leaf-wots"
+documentation = "https://docs.rs/leaf-wots"
 readme = "README.md"
+include = ["src/**/*.rs", "tests/**/*.rs", "README.md", "LICENSE", "Cargo.toml"]
 keywords = ["wots", "hash-based", "post-quantum", "solana", "signature"]
 categories = ["cryptography", "no-std"]
 
@@ -14,6 +17,9 @@ categories = ["cryptography", "no-std"]
 default = []
 # The off-chain signer: key derivation, trees and signing. Needs std; never compile it into a program.
 signer = []
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 solana-keccak-hasher = { version = "=3.1.0", features = ["sha3"] }
